@@ -2,9 +2,10 @@ package top.catalinali.sso.service.impl;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.util.DigestUtils;
 import top.catalinali.common.pojo.TaotaoResult;
+import top.catalinali.common.util.SecurityUtil;
 import top.catalinali.mapper.TbUserMapper;
 import top.catalinali.pojo.TbUser;
 import top.catalinali.pojo.TbUserExample;
@@ -26,6 +27,9 @@ import java.util.List;
 public class RegisterServiceImpl implements RegisterService {
     @Autowired
     private TbUserMapper userMapper;
+
+    @Value("${SM4_KEY}")
+    private String sm4Key;
 
     @Override
     public TaotaoResult checkData(String param, int type) {
@@ -72,9 +76,14 @@ public class RegisterServiceImpl implements RegisterService {
         //补全pojo的属性
         user.setCreated(new Date());
         user.setUpdated(new Date());
-        //对密码进行md5加密
-        String md5Pass = DigestUtils.md5DigestAsHex(user.getPassword().getBytes());
-        user.setPassword(md5Pass);
+        //对密码进行双重加密：BCrypt + SM4
+        try {
+            String encryptedPassword = SecurityUtil.doubleEncrypt(user.getPassword(), SecurityUtil.sm4Encrypt(sm4Key, sm4Key));
+            user.setPassword(encryptedPassword);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return TaotaoResult.build(500, "密码加密失败");
+        }
         //把用户数据插入到数据库中
         userMapper.insert(user);
         //返回添加成功
