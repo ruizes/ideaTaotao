@@ -3,10 +3,10 @@ package top.catalinali.sso.service.impl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.util.DigestUtils;
 import top.catalinali.common.jedis.JedisClient;
 import top.catalinali.common.pojo.TaotaoResult;
 import top.catalinali.common.util.JsonUtils;
+import top.catalinali.common.util.SecurityUtil;
 import top.catalinali.mapper.TbUserMapper;
 import top.catalinali.pojo.TbUser;
 import top.catalinali.pojo.TbUserExample;
@@ -32,6 +32,8 @@ public class LoginServiceImpl implements LoginService {
     private JedisClient jedisClient;
     @Value("${SESSION_EXPIRE}")
     private Integer SESSION_EXPIRE;
+    @Value("${SM4_KEY}")
+    private String sm4Key;
 
     @Override
     public TaotaoResult userLogin(String username, String password) {
@@ -49,9 +51,14 @@ public class LoginServiceImpl implements LoginService {
         //取用户信息
         TbUser user = list.get(0);
         //判断密码是否正确
-        if (!DigestUtils.md5DigestAsHex(password.getBytes()).equals(user.getPassword())) {
-            // 2、如果不正确，返回登录失败
-            return TaotaoResult.build(400, "用户名或密码错误");
+        try {
+            if (!SecurityUtil.doubleMatches(password, user.getPassword(), SecurityUtil.sm4Encrypt(sm4Key, sm4Key))) {
+                // 2、如果不正确，返回登录失败
+                return TaotaoResult.build(400, "用户名或密码错误");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return TaotaoResult.build(500, "密码验证失败");
         }
         // 3、如果正确生成token。
         String token = UUID.randomUUID().toString();
